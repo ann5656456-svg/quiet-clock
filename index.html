@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="靜鐘" />
+  <title>靜鐘 · Quiet Clock</title>
+  <style>
+    :root {
+      --bg: #0c0d10;
+      --face: #12141a;
+      --ring: rgba(255, 255, 255, 0.08);
+      --tick-major: rgba(255, 255, 255, 0.65);
+      --tick-minor: rgba(255, 255, 255, 0.16);
+      --hand-hour: #e5e7eb;
+      --hand-min: #cbd5e1;
+      --hand-sec: #e07a5f;
+      --text: rgba(255, 255, 255, 0.55);
+      --sub: rgba(255, 255, 255, 0.28);
+    }
+
+    [data-theme="warm"] {
+      --bg: #f4efe6;
+      --face: #faf7f2;
+      --ring: rgba(61, 52, 47, 0.08);
+      --tick-major: rgba(61, 52, 47, 0.7);
+      --tick-minor: rgba(61, 52, 47, 0.18);
+      --hand-hour: #2f2824;
+      --hand-min: #4a3f39;
+      --hand-sec: #c85a3b;
+      --text: rgba(61, 52, 47, 0.62);
+      --sub: rgba(61, 52, 47, 0.35);
+    }
+
+    [data-theme="slate"] {
+      --bg: #0e1720;
+      --face: #13202c;
+      --ring: rgba(148, 197, 224, 0.1);
+      --tick-major: rgba(210, 232, 244, 0.68);
+      --tick-minor: rgba(148, 197, 224, 0.18);
+      --hand-hour: #d9eaf4;
+      --hand-min: #a7c5d8;
+      --hand-sec: #7fd1b9;
+      --text: rgba(210, 232, 244, 0.55);
+      --sub: rgba(210, 232, 244, 0.28);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang TC", "Noto Sans TC", sans-serif;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      overflow: hidden;
+      transition: background 0.6s ease;
+    }
+
+    /* Subtle Ambient Breath */
+    .stage {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      position: relative;
+      padding: 24px;
+    }
+
+    .clock-wrap {
+      width: min(76vw, 310px);
+      height: min(76vw, 310px);
+      border-radius: 50%;
+      background: var(--face);
+      border: 1px solid var(--ring);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      display: grid; place-items: center;
+      cursor: pointer;
+      transition: background 0.6s ease, border-color 0.6s ease;
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .meta {
+      margin-top: 34px;
+      text-align: center;
+      transition: opacity 0.4s ease;
+    }
+    .meta.hide { opacity: 0; pointer-events: none; }
+
+    .digital {
+      font-size: 16px;
+      font-weight: 400;
+      letter-spacing: 3px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .date-line {
+      margin-top: 6px;
+      font-size: 12px;
+      letter-spacing: 1.5px;
+      color: var(--sub);
+    }
+
+    /* Minimal Corner Controls */
+    .corner-top {
+      position: fixed; top: 20px; left: 20px;
+      display: flex; gap: 10px; align-items: center;
+      z-index: 10;
+    }
+    .dot {
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 1.5px solid rgba(128,128,128,0.4);
+      cursor: pointer; transition: transform 0.2s;
+    }
+    .dot:active { transform: scale(0.85); }
+    .dot-dark { background: #0c0d10; }
+    .dot-warm { background: #f4efe6; }
+    .dot-slate { background: #13202c; }
+
+    .corner-bottom {
+      position: fixed; bottom: 26px; right: 22px;
+      z-index: 10;
+    }
+    .sound-btn {
+      background: transparent;
+      border: 1px solid var(--ring);
+      color: var(--sub);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    .sound-btn.on {
+      color: var(--text);
+      border-color: var(--hand-sec);
+    }
+
+    .hint {
+      position: fixed; bottom: 28px; left: 22px;
+      font-size: 11px; letter-spacing: 1px;
+      color: var(--sub);
+      opacity: 0.65;
+    }
+  </style>
+</head>
+<body data-theme="dark">
+  <div class="corner-top">
+    <div class="dot dot-dark" data-t="dark" title="深夜"></div>
+    <div class="dot dot-warm" data-t="warm" title="暖霧"></div>
+    <div class="dot dot-slate" data-t="slate" title="深海"></div>
+  </div>
+
+  <div class="stage">
+    <div class="clock-wrap" id="clockWrap" title="點擊隱藏/顯示數字">
+      <svg viewBox="0 0 200 200" aria-label="靜鐘">
+        <g id="ticks"></g>
+
+        <!-- Hour Hand -->
+        <line id="hourHand" x1="100" y1="106" x2="100" y2="56"
+              stroke="var(--hand-hour)" stroke-width="4.2" stroke-linecap="round" />
+
+        <!-- Minute Hand -->
+        <line id="minHand" x1="100" y1="108" x2="100" y2="34"
+              stroke="var(--hand-min)" stroke-width="2.6" stroke-linecap="round" />
+
+        <!-- Second Hand (discrete tick) -->
+        <line id="secHand" x1="100" y1="118" x2="100" y2="24"
+              stroke="var(--hand-sec)" stroke-width="1.35" stroke-linecap="round" />
+
+        <!-- Center Cap -->
+        <circle cx="100" cy="100" r="3.6" fill="var(--hand-sec)" />
+        <circle cx="100" cy="100" r="1.4" fill="var(--face)" />
+      </svg>
+    </div>
+
+    <div class="meta" id="meta">
+      <div class="digital" id="digital">00:00:00</div>
+      <div class="date-line" id="dateLine"></div>
+    </div>
+  </div>
+
+  <div class="hint">點鐘面可隱藏數字</div>
+
+  <div class="corner-bottom">
+    <button class="sound-btn" id="soundBtn">滴答聲：關</button>
+  </div>
+
+  <script>
+    // Draw 60 ticks
+    const ticksGroup = document.getElementById("ticks");
+    for (let i = 0; i < 60; i++) {
+      const isMajor = i % 5 === 0;
+      const angle = (i * 6 * Math.PI) / 180;
+      const rOuter = 90;
+      const rInner = isMajor ? 81 : 86;
+      const x1 = 100 + Math.sin(angle) * rInner;
+      const y1 = 100 - Math.cos(angle) * rInner;
+      const x2 = 100 + Math.sin(angle) * rOuter;
+      const y2 = 100 - Math.cos(angle) * rOuter;
+
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", x1);
+      line.setAttribute("y1", y1);
+      line.setAttribute("x2", x2);
+      line.setAttribute("y2", y2);
+      line.setAttribute("stroke", isMajor ? "var(--tick-major)" : "var(--tick-minor)");
+      line.setAttribute("stroke-width", isMajor ? "1.8" : "0.9");
+      line.setAttribute("stroke-linecap", "round");
+      ticksGroup.appendChild(line);
+    }
+
+    const hourHand = document.getElementById("hourHand");
+    const minHand = document.getElementById("minHand");
+    const secHand = document.getElementById("secHand");
+    const digital = document.getElementById("digital");
+    const dateLine = document.getElementById("dateLine");
+    const meta = document.getElementById("meta");
+    const soundBtn = document.getElementById("soundBtn");
+
+    let soundOn = false;
+    let audioCtx = null;
+    let lastSec = -1;
+
+    function playTickSound() {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(1100, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.025);
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.03);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.035);
+      } catch (e) {}
+    }
+
+    function update() {
+      const now = new Date();
+      const s = now.getSeconds();
+      const m = now.getMinutes();
+      const h = now.getHours();
+
+      // Only update & tick on real second change
+      if (s !== lastSec) {
+        lastSec = s;
+        const secDeg = s * 6;
+        const minDeg = m * 6 + s * 0.1;
+        const hourDeg = (h % 12) * 30 + m * 0.5;
+
+        secHand.setAttribute("transform", `rotate(${secDeg} 100 100)`);
+        minHand.setAttribute("transform", `rotate(${minDeg} 100 100)`);
+        hourHand.setAttribute("transform", `rotate(${hourDeg} 100 100)`);
+
+        const hh = String(h).padStart(2, "0");
+        const mm = String(m).padStart(2, "0");
+        const ss = String(s).padStart(2, "0");
+        digital.textContent = `${hh}:${mm}:${ss}`;
+
+        const days = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
+        dateLine.textContent = `${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${days[now.getDay()]}`;
+
+        playTickSound();
+      }
+    }
+
+    update();
+    setInterval(update, 120);
+
+    // Toggle digital time
+    document.getElementById("clockWrap").onclick = () => {
+      meta.classList.toggle("hide");
+    };
+
+    // Theme switch
+    document.querySelectorAll(".dot").forEach(dot => {
+      dot.onclick = () => {
+        const t = dot.dataset.t;
+        document.body.setAttribute("data-theme", t);
+        localStorage.setItem("quiet_clock_theme", t);
+      };
+    });
+    const savedTheme = localStorage.getItem("quiet_clock_theme");
+    if (savedTheme) document.body.setAttribute("data-theme", savedTheme);
+
+    // Sound toggle
+    soundBtn.onclick = () => {
+      soundOn = !soundOn;
+      soundBtn.classList.toggle("on", soundOn);
+      soundBtn.textContent = soundOn ? "滴答聲：開" : "滴答聲：關";
+      if (soundOn) playTickSound();
+    };
+  </script>
+</body>
+</html>
